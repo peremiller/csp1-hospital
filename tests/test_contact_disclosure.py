@@ -41,6 +41,14 @@ class ContactDisclosureTests(unittest.TestCase):
                 self.assertIn('href="contact.html">Contact options →</a>', text)
                 self.assertNotIn("Send us a message →", text)
 
+    def test_essential_contact_information_does_not_depend_on_scroll_reveal(self):
+        text = (ROOT / "contact.html").read_text(encoding="utf-8")
+        self.assertIn('class="form-card"', text)
+        self.assertIn('class="info-stack"', text)
+        self.assertNotIn('class="form-card reveal"', text)
+        self.assertNotIn('class="info-stack reveal"', text)
+        self.assertIn("<noscript>", text)
+
     def test_local_review_fields_remain_but_cannot_leak_via_native_get(self):
         text = (ROOT / "contact.html").read_text(encoding="utf-8")
         form = text.split('<form id="contact-form">', 1)[1].split("</form>", 1)[0]
