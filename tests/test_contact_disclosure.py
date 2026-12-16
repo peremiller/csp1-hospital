@@ -9,7 +9,7 @@ class ContactDisclosureTests(unittest.TestCase):
     def test_form_kept_but_is_not_claimed_as_delivery(self):
         text = (ROOT / "contact.html").read_text(encoding="utf-8")
         self.assertIn('id="contact-form"', text)
-        self.assertIn('name="message"', text)
+        self.assertIn('id="cf-message"', text)
         self.assertIn("This static site cannot send messages.", text)
         self.assertIn("This information page cannot send inquiries or book appointments.", text)
         self.assertNotIn("our team will get back to you", text)
@@ -41,11 +41,19 @@ class ContactDisclosureTests(unittest.TestCase):
                 self.assertIn('href="contact.html">Contact options →</a>', text)
                 self.assertNotIn("Send us a message →", text)
 
-    def test_no_submission_or_storage_feature_was_removed(self):
+    def test_local_review_fields_remain_but_cannot_leak_via_native_get(self):
         text = (ROOT / "contact.html").read_text(encoding="utf-8")
+        form = text.split('<form id="contact-form">', 1)[1].split("</form>", 1)[0]
         for field in ("name", "email", "phone", "message"):
-            self.assertIn(f'name="{field}"', text)
-        self.assertIn('role="status"', text)
+            self.assertIn(f'id="cf-{field}"', form)
+            self.assertNotIn(f'name="{field}"', form)
+        self.assertIn('role="status"', form)
+        self.assertIn('<button type="submit" class="btn btn-teal" disabled>', form)
+        self.assertIn("<noscript>", form)
+        js = (ROOT / "assets/js/site.js").read_text(encoding="utf-8")
+        handler = js.split('/* Static demonstration:', 1)[1]
+        self.assertLess(handler.index('e.preventDefault()'), handler.index('submit.disabled = false'))
+        self.assertIn('Not sent:', handler)
 
 
 if __name__ == "__main__":

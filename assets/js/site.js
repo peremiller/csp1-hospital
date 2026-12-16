@@ -171,5 +171,8 @@
       note.classList.add("show");
       note.scrollIntoView({ behavior: "auto", block: "nearest" });
     });
+    // Enable only after the local-only submit handler is attached.
+    var submit = form.querySelector('button[type="submit"]');
+    if (submit) submit.disabled = false;
   }
 })();
