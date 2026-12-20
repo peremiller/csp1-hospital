@@ -83,5 +83,16 @@ class ContactDisclosureTests(unittest.TestCase):
         self.assertIn("requestAnimationFrame(step)", counters)
 
 
+    def test_hero_rotation_stops_on_interaction(self):
+        js = (ROOT / "assets/js/site.js").read_text(encoding="utf-8")
+        hero = js.split("/* hero crossfade slideshow */", 1)[1].split("/* animated counters in stats strip */", 1)[0]
+        self.assertIn('hero.addEventListener("focusin", stopRotation)', hero)
+        self.assertIn('hero.addEventListener("mouseenter", stopRotation)', hero)
+        self.assertIn('if (timer !== null) clearInterval(timer);', hero)
+        self.assertIn('timer = null;', hero)
+        self.assertIn('stopRotation();\n        show(i);', hero)
+        self.assertIn('prefers-reduced-motion: reduce', hero)
+
+
 if __name__ == "__main__":
     unittest.main()
