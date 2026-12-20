@@ -64,5 +64,15 @@ class ContactDisclosureTests(unittest.TestCase):
         self.assertIn('Not sent:', handler)
 
 
+    def test_home_statistics_have_truthful_static_fallbacks(self):
+        import re
+        text = (ROOT / "home.html").read_text(encoding="utf-8")
+        counters = re.findall(r'<b data-count="(\d+)"(?: data-suffix="([^"]*)")?>([^<]*)</b>', text)
+        self.assertEqual(len(counters), 4)
+        for value, suffix, display in counters:
+            with self.subTest(value=value, suffix=suffix):
+                self.assertEqual(display, value + suffix)
+
+
 if __name__ == "__main__":
     unittest.main()
