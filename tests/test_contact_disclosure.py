@@ -74,5 +74,14 @@ class ContactDisclosureTests(unittest.TestCase):
                 self.assertEqual(display, value + suffix)
 
 
+    def test_home_counters_respect_reduced_motion(self):
+        js = (ROOT / "assets/js/site.js").read_text(encoding="utf-8")
+        counters = js.split("/* animated counters in stats strip */", 1)[1].split("/* reveal on scroll */", 1)[0]
+        guard = counters.split("var statObs", 1)[0]
+        self.assertIn('!window.matchMedia || !window.matchMedia("(prefers-reduced-motion: reduce)").matches', guard)
+        self.assertIn('"IntersectionObserver" in window', guard)
+        self.assertIn("requestAnimationFrame(step)", counters)
+
+
 if __name__ == "__main__":
     unittest.main()
