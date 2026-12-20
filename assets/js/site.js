@@ -57,7 +57,8 @@
 
   /* animated counters in stats strip */
   var stats = document.querySelectorAll(".stat b[data-count]");
-  if (stats.length && "IntersectionObserver" in window) {
+  if (stats.length && "IntersectionObserver" in window &&
+      (!window.matchMedia || !window.matchMedia("(prefers-reduced-motion: reduce)").matches)) {
     var statObs = new IntersectionObserver(function (entries) {
       entries.forEach(function (e) {
         if (!e.isIntersecting) return;
