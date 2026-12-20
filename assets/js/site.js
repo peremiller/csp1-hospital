@@ -46,11 +46,21 @@
     show(0);
     var timer = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches
       ? null : setInterval(function () { show(idx + 1); }, 5200);
+    var stopRotation = function () {
+      if (timer !== null) clearInterval(timer);
+      timer = null;
+    };
+    var hero = document.querySelector(".hero");
+    if (hero) {
+      // Keep the chosen background stable while users read or navigate the hero.
+      // Rotation never resumes unexpectedly; the slide controls remain available.
+      hero.addEventListener("focusin", stopRotation);
+      hero.addEventListener("mouseenter", stopRotation);
+    }
     dots.forEach(function (d, i) {
       d.addEventListener("click", function () {
-        clearInterval(timer);
+        stopRotation();
         show(i);
-        timer = null; // Manual selection stays selected; avoid unexpected resumed rotation.
       });
     });
   }
