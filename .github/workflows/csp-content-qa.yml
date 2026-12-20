@@ -6,6 +6,16 @@ on:
       - 'home.html'
       - 'about.html'
       - 'gallery.html'
+      - 'index.html'
+      - 'assets/**'
+      - 'offline-vendor/**'
+      - 'offline-client.js'
+      - 'offline-settings.json'
+      - 'offline-assets.json'
+      - 'manifest.webmanifest'
+      - 'sw.js'
+      - 'scripts/build-offline.py'
+      - 'scripts/offline-worker-template.js'
       - 'tests/test_contact_disclosure.py'
       - '.github/workflows/csp-content-qa.yml'
   workflow_dispatch:
@@ -18,3 +28,12 @@ jobs:
       - uses: actions/checkout@v4
       - name: Run source disclosure regression checks
         run: python3 -m unittest discover -s tests -p 'test_contact_disclosure.py' -v
+
+  offline-integrity:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Rebuild canonical offline bundle in CI checkout
+        run: python3 scripts/build-offline.py
+      - name: Require regenerated published assets to match committed source
+        run: git diff --exit-code
