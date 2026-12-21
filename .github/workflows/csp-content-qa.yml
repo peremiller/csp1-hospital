@@ -37,3 +37,74 @@ jobs:
         run: python3 scripts/build-offline.py
       - name: Require regenerated published assets to match committed source
         run: git diff --exit-code
+
+  browser-contact:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install browser test dependencies
+        run: |
+          python3 -m venv "$RUNNER_TEMP/contact-test"
+          "$RUNNER_TEMP/contact-test/bin/pip" install playwright==1.56.1
+          "$RUNNER_TEMP/contact-test/bin/python" -m playwright install --with-deps chromium
+      - name: Verify contact form locally with synthetic entries
+        run: |
+          "$RUNNER_TEMP/contact-test/bin/python" - <<'PY'
+          from functools import partial
+          from http.server import ThreadingHTTPServer, SimpleHTTPRequestHandler
+          from threading import Thread
+          from playwright.sync_api import sync_playwright, expect
+
+          server = ThreadingHTTPServer(("127.0.0.1", 0), SimpleHTTPRequestHandler)
+          worker = Thread(target=server.serve_forever, daemon=True)
+          worker.start()
+          origin = f"http://127.0.0.1:{server.server_port}"
+          url = origin + "/contact.html"
+          values = {"name": "Synthetic QA", "email": "qa@example.invalid",
+                    "phone": "0000000000", "message": "Synthetic test only"}
+          try:
+              with sync_playwright() as playwright:
+                  browser = playwright.chromium.launch()
+                  for js_enabled in (False, True):
+                      for width in (390, 1280):
+                          context = browser.new_context(
+                              java_script_enabled=js_enabled,
+                              viewport={"width": width, "height": 900},
+                              service_workers="block",
+                          )
+                          context.route("**/*", lambda route: (
+                              route.continue_() if route.request.url.startswith(origin + "/")
+                              else route.abort()
+                          ))
+                          page = context.new_page()
+                          page.goto(url, wait_until="load")
+                          form = page.locator("#contact-form")
+                          submit = form.locator("button[type=submit]")
+                          for field, value in values.items():
+                              form.locator("#cf-" + field).fill(value)
+                          requests = []
+                          page.on("request", lambda request: requests.append(request.url))
+                          if js_enabled:
+                              expect(submit).to_be_enabled()
+                              submit.focus()
+                              page.keyboard.press("Enter")
+                              expect(form.get_by_role("status")).to_contain_text("Not sent:")
+                          else:
+                              expect(submit).to_be_disabled()
+                              form.locator("#cf-name").press("Enter")
+                          expect(page).to_have_url(url)
+                          for field, value in values.items():
+                              expect(form.locator("#cf-" + field)).to_have_value(value)
+                          assert not any(
+                              request.startswith(origin + "/contact.html?")
+                              or any(value in request for value in values.values())
+                              for request in requests
+                          ), "Synthetic form data appeared in a request"
+                          context.close()
+                  browser.close()
+          finally:
+              server.shutdown()
+              server.server_close()
+              worker.join()
+          PY
