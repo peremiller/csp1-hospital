@@ -101,6 +101,48 @@ jobs:
                               for request in requests
                           ), "Synthetic form data appeared in a request"
                           context.close()
+                  # Exercise the existing gallery dialog using real browser keyboard interactions.
+                  for width in (390, 1280):
+                      context = browser.new_context(
+                          viewport={"width": width, "height": 900},
+                          reduced_motion="reduce",
+                          service_workers="block",
+                      )
+                      context.route("**/*", lambda route: (
+                          route.continue_() if route.request.url.startswith(origin + "/")
+                          else route.abort()
+                      ))
+                      page = context.new_page()
+                      gallery_url = origin + "/gallery.html"
+                      page.goto(gallery_url, wait_until="load")
+                      items = page.locator(".gal-item")
+                      first = items.first
+                      second = items.nth(1)
+                      first.scroll_into_view_if_needed()
+                      first.focus()
+                      page.keyboard.press("Enter")
+                      dialog = page.get_by_role("dialog", name="Photo viewer")
+                      close = dialog.get_by_role("button", name="Close", exact=True)
+                      next_photo = dialog.get_by_role("button", name="Next photo")
+                      expect(dialog).to_be_visible()
+                      expect(close).to_be_focused()
+                      expect(dialog.locator(".lb-caption h3")).to_have_text(first.get_attribute("data-title"))
+                      page.keyboard.press("Shift+Tab")
+                      expect(next_photo).to_be_focused()
+                      page.keyboard.press("Tab")
+                      expect(close).to_be_focused()
+                      page.keyboard.press("ArrowRight")
+                      expect(dialog.locator(".lb-caption h3")).to_have_text(second.get_attribute("data-title"))
+                      page.keyboard.press("ArrowLeft")
+                      expect(dialog.locator(".lb-caption h3")).to_have_text(first.get_attribute("data-title"))
+                      page.keyboard.press("Escape")
+                      expect(dialog).to_be_hidden()
+                      expect(first).to_be_focused()
+                      expect(page).to_have_url(gallery_url)
+                      page.reload(wait_until="load")
+                      expect(page).to_have_url(gallery_url)
+                      expect(page.locator(".gal-item").first).to_be_visible()
+                      context.close()
                   browser.close()
           finally:
               server.shutdown()
