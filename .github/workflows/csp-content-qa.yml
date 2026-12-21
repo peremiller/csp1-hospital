@@ -1,0 +1,151 @@
+name: Hospital static contact disclosure checks
+on:
+  pull_request:
+    paths:
+      - 'contact.html'
+      - 'home.html'
+      - 'about.html'
+      - 'gallery.html'
+      - 'index.html'
+      - 'assets/**'
+      - 'offline-vendor/**'
+      - 'offline-client.js'
+      - 'offline-settings.json'
+      - 'offline-assets.json'
+      - 'manifest.webmanifest'
+      - 'sw.js'
+      - 'scripts/build-offline.py'
+      - 'scripts/offline-worker-template.js'
+      - 'tests/test_contact_disclosure.py'
+      - '.github/workflows/csp-content-qa.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  source-regression:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Run source disclosure regression checks
+        run: python3 -m unittest discover -s tests -p 'test_contact_disclosure.py' -v
+
+  offline-integrity:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Rebuild canonical offline bundle in CI checkout
+        run: python3 scripts/build-offline.py
+      - name: Require regenerated published assets to match committed source
+        run: git diff --exit-code
+
+  browser-contact:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install browser test dependencies
+        run: |
+          python3 -m venv "$RUNNER_TEMP/contact-test"
+          "$RUNNER_TEMP/contact-test/bin/pip" install playwright==1.66.1
+          "$RUNNER_TEMP/contact-test/bin/python" -m playwright install --with-deps chromium
+      - name: Verify contact form locally with synthetic entries
+        run: |
+          "$RUNNER_TEMP/contact-test/bin/python" - <<'PY'
+          from http.server import ThreadingHTTPServer, SimpleHTTPRequestHandler
+          from threading import Thread
+          from playwright.sync_api import sync_playwright, expect
+
+          server = ThreadingHTTPServer(("127.0.0.1", 0), SimpleHTTPRequestHandler)
+          worker = Thread(target=server.serve_forever, daemon=True)
+          worker.start()
+          origin = f"http://127.0.0.1:{server.server_port}"
+          url = origin + "/contact.html"
+          values = {"name": "Synthetic QA", "email": "qa@example.invalid",
+                    "phone": "0000000000", "message": "Synthetic test only"}
+          try:
+              with sync_playwright() as playwright:
+                  browser = playwright.chromium.launch()
+                  for js_enabled in (False, True):
+                      for width in (390, 1280):
+                          context = browser.new_context(
+                              java_script_enabled=js_enabled,
+                              viewport={"width": width, "height": 900},
+                              service_workers="block",
+                          )
+                          context.route("**/*", lambda route: (
+                              route.continue_() if route.request.url.startswith(origin + "/")
+                              else route.abort()
+                          ))
+                          page = context.new_page()
+                          page.goto(url, wait_until="load")
+                          form = page.locator("#contact-form")
+                          submit = form.locator("button[type=submit]")
+                          for field, value in values.items():
+                              form.locator("#cf-" + field).fill(value)
+                          requests = []
+                          page.on("request", lambda request: requests.append(request.url))
+                          if js_enabled:
+                              expect(submit).to_be_enabled()
+                              submit.focus()
+                              page.keyboard.press("Enter")
+                              expect(form.get_by_role("status")).to_contain_text("Not sent:")
+                          else:
+                              expect(submit).to_be_disabled()
+                              form.locator("#cf-name").press("Enter")
+                          expect(page).to_have_url(url)
+                          for field, value in values.items():
+                              expect(form.locator("#cf-" + field)).to_have_value(value)
+                          assert not any(
+                              request.startswith(origin + "/contact.html?")
+                              or any(value in request for value in values.values())
+                              for request in requests
+                          ), "Synthetic form data appeared in a request"
+                          context.close()
+                  # Exercise the existing gallery dialog using real browser keyboard interactions.
+                  for width in (390, 1280):
+                      context = browser.new_context(
+                          viewport={"width": width, "height": 900},
+                          reduced_motion="reduce",
+                          service_workers="block",
+                      )
+                      context.route("**/*", lambda route: (
+                          route.continue_() if route.request.url.startswith(origin + "/")
+                          else route.abort()
+                      ))
+                      page = context.new_page()
+                      gallery_url = origin + "/gallery.html"
+                      page.goto(gallery_url, wait_until="load")
+                      items = page.locator(".gal-item")
+                      first = items.first
+                      second = items.nth(1)
+                      first.scroll_into_view_if_needed()
+                      first.focus()
+                      page.keyboard.press("Enter")
+                      dialog = page.get_by_role("dialog", name="Photo viewer")
+                      close = dialog.get_by_role("button", name="Close", exact=True)
+                      next_photo = dialog.get_by_role("button", name="Next photo")
+                      expect(dialog).to_be_visible()
+                      expect(close).to_be_focused()
+                      expect(dialog.locator(".lb-caption h3")).to_have_text(first.get_attribute("data-title"))
+                      page.keyboard.press("Shift+Tab")
+                      expect(next_photo).to_be_focused()
+                      page.keyboard.press("Tab")
+                      expect(close).to_be_focused()
+                      page.keyboard.press("ArrowRight")
+                      expect(dialog.locator(".lb-caption h3")).to_have_text(second.get_attribute("data-title"))
+                      page.keyboard.press("ArrowLeft")
+                      expect(dialog.locator(".lb-caption h3")).to_have_text(first.get_attribute("data-title"))
+                      page.keyboard.press("Escape")
+                      expect(dialog).to_be_hidden()
+                      expect(first).to_be_focused()
+                      expect(page).to_have_url(gallery_url)
+                      page.reload(wait_until="load")
+                      expect(page).to_have_url(gallery_url)
+                      expect(page.locator(".gal-item").first).to_be_visible()
+                      context.close()
+                  browser.close()
+          finally:
+              server.shutdown()
+              server.server_close()
+              worker.join()
+          PY
