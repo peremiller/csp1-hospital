@@ -39,19 +39,18 @@ jobs:
         run: git diff --exit-code
 
   browser-contact:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
       - name: Install browser test dependencies
         run: |
           python3 -m venv "$RUNNER_TEMP/contact-test"
-          "$RUNNER_TEMP/contact-test/bin/pip" install playwright==1.56.1
+          "$RUNNER_TEMP/contact-test/bin/pip" install playwright==1.66.1
           "$RUNNER_TEMP/contact-test/bin/python" -m playwright install --with-deps chromium
       - name: Verify contact form locally with synthetic entries
         run: |
           "$RUNNER_TEMP/contact-test/bin/python" - <<'PY'
-          from functools import partial
           from http.server import ThreadingHTTPServer, SimpleHTTPRequestHandler
           from threading import Thread
           from playwright.sync_api import sync_playwright, expect
